@@ -1,0 +1,96 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService") -- Added this
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "RAGEModeCamLock"
+screenGui.ResetOnSpawn = false
+
+local success, err = pcall(function()
+    screenGui.Parent = game:GetService("CoreGui")
+end)
+
+if not success then
+    screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0, 50, 0, 50)
+button.Position = UDim2.new(0, 10, 0, 10)
+button.Text = "👁️‍🗨️"
+button.BackgroundColor3 = Color3.new(0, 0, 0)
+button.BackgroundTransparency = 0.5
+button.TextColor3 = Color3.new(1, 1, 1)
+button.TextScaled = true
+button.Parent = screenGui
+
+local isLocked = false
+local target = nil
+local connection = nil
+
+local function findClosestPlayerToCenter()
+    local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    local closestPlayer = nil
+    local closestDistance = math.huge
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            local humanoidRootPart = player.Character:FindFirstChild("HumanoidRootPart")
+            if humanoidRootPart then
+                local screenPoint, visible = Camera:WorldToScreenPoint(humanoidRootPart.Position)
+                if visible then
+                    local distance = (Vector2.new(screenPoint.X, screenPoint.Y) - center).Magnitude
+                    if distance < closestDistance then
+                        closestDistance = distance
+                        closestPlayer = player
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- Central toggle function
+local function toggleLock()
+    isLocked = not isLocked
+    
+    if isLocked then
+        target = findClosestPlayerToCenter()
+        if target then
+            button.BackgroundColor3 = Color3.new(1, 0, 0) -- Visual feedback (Red when locked)
+            connection = RunService.RenderStepped:Connect(function()
+                if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+                    local targetPos = target.Character.HumanoidRootPart.Position
+                    local currentCF = Camera.CFrame
+                    -- Smoothly lerp the camera rotation
+                    Camera.CFrame = currentCF:Lerp(CFrame.lookAt(currentCF.Position, targetPos), 0.3)
+                else
+                    toggleLock() -- Auto-unlock if target is lost
+                end
+            end)
+        else
+            isLocked = false
+        end
+    else
+        button.BackgroundColor3 = Color3.new(0, 0, 0) -- Back to black
+        if connection then
+            connection:Disconnect()
+            connection = nil
+        end
+        target = nil
+    end
+end
+
+-- Button Click
+button.MouseButton1Click:Connect(toggleLock)
+
+-- Keybind "Q"
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    -- gameProcessed ensures the script doesn't trigger while you are typing in chat
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.Q then
+        toggleLock()
+    end
+end)
